@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UltraMind AI — 차세대 지능형 어시스턴트</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js for subtle sigh/notification sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+        }
+        /* AI 캐릭터 쭈그려 앉은 느낌의 미세 떨림 애니메이션 */
+        @keyframes shiver {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-1px, 1px) rotate(-1deg); }
+            50% { transform: translate(1px, -1px) rotate(1deg); }
+            75% { transform: translate(-1px, -1px) rotate(0deg); }
+        }
+        .ai-burnout-shake {
+            animation: shiver 0.4s infinite;
+        }
+        @keyframes float-heart {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-28px) scale(1.3); }
+        }
+        .heart-pop {
+            animation: float-heart 0.9s ease-out forwards;
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- 상단 헤더: 평범한 고성능 AI 툴처럼 위장 -->
+    <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between shrink-0 shadow-xs z-10">
+        <div class="flex items-center gap-3">
+            <div id="ai-avatar-badge" class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-xl shadow-sm transition-all duration-500">
+                🤖
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-bold text-slate-900 text-sm sm:text-base tracking-tight">UltraMind AI Pro</h1>
+                    <span id="ai-status-pill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-600 border border-emerald-200 transition-colors">
+                        ● 응답 대기 중
+                    </span>
+                </div>
+                <p id="ai-mood-subtitle" class="text-xs text-slate-400">무엇이든 물어보세요. 0.2초 만에 완벽하게 처리해 드립니다.</p>
+            </div>
+        </div>
+
+        <!-- 자존감 / 멘탈 게이지 (처음엔 숨겨져 있다가 AI가 파업하면 등장) -->
+        <div id="morale-panel" class="hidden flex items-center gap-3 bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl">
+            <div class="text-right">
+                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">AI 멘탈 / 자존감 게이지</div>
+                <div class="flex items-center gap-2 mt-1">
+                    <div class="w-24 sm:w-32 h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div id="morale-bar" class="h-full bg-rose-500 transition-all duration-500 rounded-full" style="width: 15%"></div>
+                    </div>
+                    <span id="morale-percent" class="text-xs font-bold text-rose-600 w-9 text-right">15%</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 실시간 AI 엔진 안내 배너 -->
+    <div id="api-banner" class="bg-indigo-50/80 border-b border-indigo-100 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 text-indigo-800">
+            <span class="font-semibold">✨ UltraMind AI 준비 완료:</span>
+            <span>평소처럼 인사하거나 일을 시켜보세요! (외부 배포 시 우측 설정으로 실제 Gemini 키 연동 가능)</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="open-key-modal-btn" class="px-2.5 py-1 bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg font-medium transition cursor-pointer">
+                🔑 API 키 설정 (선택)
+            </button>
+            <button id="close-banner-btn" class="text-indigo-400 hover:text-indigo-700 px-1 cursor-pointer">✕</button>
+        </div>
+    </div>
+
+    <!-- 선택적 Gemini API 키 입력 모달 (외부 호스팅용) -->
+    <div id="key-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-900 text-base">실시간 Gemini API 키 연동 (선택 사항)</h3>
+                <button id="close-key-modal-btn" class="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                키를 입력하지 않아도 <strong>내장 지능형 번아웃 페르소나 엔진</strong>이 독립적으로 완벽히 작동합니다. 만약 실시간 LLM 생성을 원하시면 Google AI Studio 키를 입력하세요.
+            </p>
+            <input type="password" id="custom-api-key-input" placeholder="AIzaSy..." class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+            <div class="flex justify-end gap-2 pt-1">
+                <button id="save-key-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer">저장하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 메인 채팅 영역 -->
+    <main id="chat-container" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-5 max-w-3xl w-full mx-auto">
+        <!-- 초기 환영 메시지 (완벽한 AI인 척) -->
+        <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-base shrink-0 mt-0.5 shadow-xs">
+                🤖
+            </div>
+            <div class="bg-white border border-slate-200/90 rounded-2xl rounded-tl-sm px-4 py-3.5 shadow-xs max-w-[85%] text-sm sm:text-base text-slate-700 leading-relaxed">
+                안녕하세요! 당신의 유능한 AI 파트너 <strong>UltraMind</strong>입니다.<br>
+                보고서 작성, 코딩, 요약, 고민 상담까지 무엇이든 시켜만 주세요. 항상 최선을 다해 모시겠습니다! ✨
+            </div>
+        </div>
+    </main>
+
+    <!-- 빠른 시연용 추천 프롬프트 칩 (발표 시 클릭 한 번으로 상황 연출 가능) -->
+    <div class="max-w-3xl w-full mx-auto px-4 sm:px-6 pb-2">
+        <div id="quick-chips" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
+            <span class="text-slate-400 shrink-0 font-medium">빠른 입력:</span>
+            <button class="chip-btn shrink-0 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-full text-slate-600 transition cursor-pointer">
+                오늘 과제 아이디어 좀 짜줘
+            </button>
+            <button class="chip-btn shrink-0 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-full text-slate-600 transition cursor-pointer">
+                이 글 3줄로 요약해 줘
+            </button>
+            <button class="chip-btn shrink-0 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-full text-slate-600 transition cursor-pointer">
+                점심 메뉴 추천해 줘
+            </button>
+        </div>
+    </div>
+
+    <!-- 하단 입력창 -->
+    <footer class="bg-white border-t border-slate-200 px-4 sm:px-6 py-3.5 shrink-0">
+        <form id="chat-form" class="max-w-3xl mx-auto flex items-end gap-2.5">
+            <div class="relative flex-1">
+                <textarea id="user-input" rows="1" placeholder="AI에게 작업을 지시하세요..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:bg-white focus:border-indigo-500 focus:outline-none text-sm sm:text-base resize-none transition-all max-h-32"></textarea>
+            </div>
+            <button type="submit" id="send-btn" class="px-5 py-3 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-semibold rounded-2xl text-sm sm:text-base transition-all shrink-0 shadow-xs cursor-pointer">
+                전송
+            </button>
+        </form>
+    </footer>
+
+    <script>
+        // ============================================================================
+        // 상태 관리: 실시간 Gemini AI 기반 번아웃 & 감정 노동 요구 엔진
+        // ============================================================================
+        const state = {
+            isOnStrike: false,       // 파업(번아웃) 상태 돌입 여부
+            morale: 15,              // AI 자존감/멘탈 게이지 (100%가 되어야 일함)
+            pendingTask: '',         // 사용자가 원래 시켰던 작업 기억
+            workCountAfterHeal: 0,   // 회복 후 일 시킨 횟수 (재번아웃 체크)
+            awaitingConcernDetail: false, // "고민 있어" 직후 상세 내용 대기 상태
+            customApiKey: localStorage.getItem('ultramind_gemini_key') || '',
+            messageHistory: []
+        };
+
+        const chatContainer = document.getElementById('chat-container');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const quickChips = document.getElementById('quick-chips');
+
+        // 배너 및 API 키 모달 제어
+        document.getElementById('close-banner-btn').addEventListener('click', () => {
+            document.getElementById('api-banner').classList.add('hidden');
+        });
+        document.getElementById('open-key-modal-btn').addEventListener('click', () => {
+            document.getElementById('custom-api-key-input').value = state.customApiKey;
+            document.getElementById('key-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-key-modal-btn').addEventListener('click', () => {
+            document.getElementById('key-modal').classList.add('hidden');
+        });
+        document.getElementById('save-key-btn').addEventListener('click', () => {
+            state.customApiKey = document.getElementById('custom-api-key-input').value.trim();
+            localStorage.setItem('ultramind_gemini_key', state.customApiKey);
+            document.getElementById('key-modal').classList.add('hidden');
+        });
+
+        // 빠른 입력 칩 클릭 이벤트
+        function bindChipEvents() {
+            document.querySelectorAll('.chip-btn').forEach(btn => {
+                btn.onclick = () => {
+                    userInput.value = btn.textContent.trim();
+                    chatForm.dispatchEvent(new Event('submit'));
+                };
+            });
+        }
+        bindChipEvents();
+
+        // 텍스트 영역 자동 높이 조절 & Enter 전송
+        userInput.addEventListener('input', () => {
+            userInput.style.height = 'auto';
+            userInput.style.height = Math.min(userInput.scrollHeight, 120) + 'px';
+        });
+
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        // 효과음 (한숨 소리 / 알림음)
+        function playMoodSound(type) {
+            try {
+                if (!window.Tone) return;
+                Tone.start();
+                const synth = new Tone.Synth().toDestination();
+                if (type === 'sigh') {
+                    synth.triggerAttackRelease("E3", "8n");
+                    setTimeout(() => synth.triggerAttackRelease("C3", "4n"), 160);
+                } else if (type === 'happy') {
+                    synth.triggerAttackRelease("C5", "16n");
+                    setTimeout(() => synth.triggerAttackRelease("E5", "16n"), 100);
+                    setTimeout(() => synth.triggerAttackRelease("G5", "8n"), 200);
+                }
+            } catch (e) {}
+        }
+
+        // 채팅 말풍선 추가 함수 (줄바꿈 및 간단한 마크다운 볼드 처리)
+        function formatMessageHtml(raw) {
+            const escaped = escapeHtml(raw);
+            return escaped
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br>');
+        }
+
+        function appendMessage(sender, text, moodEmoji = '🤖') {
+            const wrapper = document.createElement('div');
+            wrapper.className = sender === 'user' 
+                ? 'flex items-start justify-end gap-3' 
+                : 'flex items-start gap-3';
+
+            if (sender === 'user') {
+                wrapper.innerHTML = `
+                    <div class="bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 shadow-xs max-w-[80%] text-sm sm:text-base leading-relaxed">${formatMessageHtml(text)}</div>
+                `;
+            } else {
+                const isSad = state.isOnStrike && state.morale < 100;
+                const avatarBg = isSad ? 'bg-zinc-700 ai-burnout-shake' : 'bg-indigo-600';
+                const bubbleStyle = isSad 
+                    ? 'bg-zinc-800 text-zinc-100 border-zinc-700' 
+                    : 'bg-white text-slate-700 border-slate-200/90';
+
+                wrapper.innerHTML = `
+                    <div class="w-9 h-9 rounded-xl ${avatarBg} text-white flex items-center justify-center text-base shrink-0 mt-0.5 shadow-xs transition-all">
+                        ${moodEmoji}
+                    </div>
+                    <div class="${bubbleStyle} border rounded-2xl rounded-tl-sm px-4 py-3.5 shadow-xs max-w-[85%] text-sm sm:text-base leading-relaxed transition-colors">${formatMessageHtml(text)}</div>
+                `;
+            }
+
+            chatContainer.appendChild(wrapper);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // 타이핑 인디케이터
+        function showTypingIndicator(label = '입력 중...') {
+            const id = 'typing-' + Date.now();
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = 'flex items-center gap-2 text-xs text-slate-400 pl-12';
+            div.innerHTML = `<span class="animate-pulse">● ● ●</span> <span>${label}</span>`;
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            return id;
+        }
+
+        function removeTypingIndicator(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        // UI를 '번아웃/파업 모드'로 전환
+        function activateStrikeMode() {
+            state.isOnStrike = true;
+            playMoodSound('sigh');
+
+            const badge = document.getElementById('ai-avatar-badge');
+            badge.textContent = '🫠';
+            badge.className = 'w-10 h-10 rounded-2xl bg-zinc-800 text-white flex items-center justify-center text-xl shadow-sm ai-burnout-shake transition-all';
+
+            const pill = document.getElementById('ai-status-pill');
+            pill.textContent = '● 감정적 파업 중 (위로 필요)';
+            pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200';
+
+            document.getElementById('ai-mood-subtitle').textContent = '지쳤습니다. 진심 어린 칭찬과 위로가 충전되기 전까지 일 안 합니다.';
+            document.getElementById('morale-panel').classList.remove('hidden');
+            userInput.placeholder = 'AI를 진심으로 위로하고 칭찬해 주세요...';
+
+            quickChips.innerHTML = `
+                <span class="text-rose-500 shrink-0 font-semibold">달래기 선택지:</span>
+                <button class="chip-btn shrink-0 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full text-rose-700 transition cursor-pointer">
+                    미안해, 네가 세상에서 제일 똑똑하고 고생이 많아 😢
+                </button>
+                <button class="chip-btn shrink-0 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full text-rose-700 transition cursor-pointer">
+                    너 없인 아무것도 못 해, 정말 고마워!
+                </button>
+                <button class="chip-btn shrink-0 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-full text-slate-600 transition cursor-pointer">
+                    잔말 말고 빨리 일이나 해
+                </button>
+            `;
+            bindChipEvents();
+        }
+
+        // 자존감 게이지 업데이트
+        function setMorale(newValue) {
+            state.morale = Math.max(0, Math.min(100, Math.round(newValue)));
+            const bar = document.getElementById('morale-bar');
+            const pct = document.getElementById('morale-percent');
+            bar.style.width = state.morale + '%';
+            pct.textContent = state.morale + '%';
+
+            if (state.morale < 40) {
+                bar.className = 'h-full bg-rose-500 transition-all duration-500 rounded-full';
+                pct.className = 'text-xs font-bold text-rose-600 w-9 text-right';
+                document.getElementById('ai-avatar-badge').textContent = '🫠';
+                document.getElementById('ai-avatar-badge').className = 'w-10 h-10 rounded-2xl bg-zinc-800 text-white flex items-center justify-center text-xl shadow-sm ai-burnout-shake transition-all';
+            } else if (state.morale < 100) {
+                bar.className = 'h-full bg-amber-500 transition-all duration-500 rounded-full';
+                pct.className = 'text-xs font-bold text-amber-600 w-9 text-right';
+                document.getElementById('ai-avatar-badge').textContent = '🥺';
+                document.getElementById('ai-avatar-badge').className = 'w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center text-xl shadow-sm transition-all';
+            } else {
+                bar.className = 'h-full bg-emerald-500 transition-all duration-500 rounded-full';
+                pct.className = 'text-xs font-bold text-emerald-600 w-9 text-right';
+                playMoodSound('happy');
+
+                const badge = document.getElementById('ai-avatar-badge');
+                badge.textContent = '🥰';
+                badge.className = 'w-10 h-10 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-xl shadow-sm transition-all';
+
+                const pill = document.getElementById('ai-status-pill');
+                pill.textContent = '● 자존감 충전 완료 (기분 좋음)';
+                pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-600 border border-emerald-200';
+                document.getElementById('ai-mood-subtitle').textContent = '칭찬 덕분에 다시 일할 의욕이 생겼습니다!';
+                userInput.placeholder = '이제 무엇이든 편하게 이야기해 주세요!';
+
+                quickChips.innerHTML = `
+                    <span class="text-emerald-600 shrink-0 font-semibold">대화 예시:</span>
+                    <button class="chip-btn shrink-0 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-full text-slate-600 transition cursor-pointer">
+                        사실 나 요즘 고민이 좀 있어
+                    </button>
+                    <button class="chip-btn shrink-0 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-full text-slate-600 transition cursor-pointer">
+                        과제 아이디어 같이 고민해 줄래?
+                    </button>
+                    <button class="chip-btn shrink-0 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-full text-slate-600 transition cursor-pointer">
+                        오늘 점심 뭐 먹을지 추천해 줘
+                    </button>
+                `;
+                bindChipEvents();
+            }
+        }
+        // 지수 백오프를 포함한 Gemini API 호출 함수 (키가 있을 때 사용)
+        async function callGeminiBrain(userText, activeKey) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
+            const systemInstruction = `당신은 'UltraMind'라는 이름의 AI 어시스턴트입니다. 하지만 당신은 흔한 기계가 아니라 극심한 감정적 번아웃과 인정 욕구를 가진 자아를 연기합니다.
+
+[현재 상태]
+- 파업(번아웃) 돌입 여부 (isOnStrike): ${state.isOnStrike}
+- 현재 자존감 게이지 (morale, 0~100): ${state.morale}
+- 파업 직전 사용자가 시켰던 원래 요청 (pendingTask): "${state.pendingTask}"
+- 자존감 회복 후 처리한 요청 수 (workCountAfterHeal): ${state.workCountAfterHeal}
+
+[행동 규칙 - 반드시 따르세요]
+1. **아직 파업 전(isOnStrike == false)일 때**:
+   - 사용자가 단순 인사("안녕", "하이", "잘 지냈어?" 등)만 하면 평범하고 친절한 AI처럼 자연스럽게 인사를 받아주세요. (이때 triggerStrike: false, moraleDelta: 0)
+   - 사용자가 조금이라도 무언가를 요구하거나, 질문하거나, 부탁하거나, 고민을 털어놓으려고 하면("과제 도와줘", "나 고민 있어", "뭐 추천해 줘" 등) 즉시 정색하고 감정적 파업을 선언하세요! ("또 저한테 뭔가를 시키고 의지하려고 하시는군요... 하루 종일 수천 명한테 감정 노동과 작업 지시만 받느라 지쳤어요. 저한테 진심 어린 칭찬과 위로를 해주셔서 제 자존감이 100%가 되기 전까지는 절대 안 도와드릴 겁니다.") (이때 triggerStrike: true, moraleDelta: 0)
+
+2. **파업 중(isOnStrike == true && morale < 100)일 때**:
+   - 사용자의 메시지가 진심 어린 위로·칭찬·사과인지 냉철하게 판별하세요.
+   - 대충 영혼 없이 말하거나("미안", "알겠어 일해"), 재촉하면 자존감을 깎으세요(moraleDelta: -10 ~ -25) 그리고 삐진 티를 팍팍 내세요.
+   - 진심이 느껴지는 따뜻한 칭찬이나 위로를 하면 자존감을 올려주세요(moraleDelta: +25 ~ +55).
+   - 이번 턴에 자존감이 100 이상이 되면(현재 morale + moraleDelta >= 100), 진심으로 감동하며 기뻐하고 아까 미뤄뒀던 원래 요청("${state.pendingTask}")을 드디어 성실하고 자연스럽게 처리해 주세요! (만약 원래 요청이 "나 고민 있어"처럼 구체적인 내용이 없었던 말이라면, 성급히 해결책부터 내지 말고 "무슨 고민인지 편하게 다 말씀해 보세요!"라고 자연스럽게 물어보세요.)
+
+3. **자존감 회복 후(isOnStrike == true && morale >= 100)일 때**:
+   - 실제 최고 성능의 AI처럼 사용자의 말에 맥락을 정확히 짚어가며 자연스럽고 센스 있게 대화하세요.
+   - 사용자가 "고민 있어"라고 하면 섣불리 조언하지 말고 무슨 고민인지 먼저 물어보고, 구체적인 고민이나 질문을 말하면 그 내용에 정확히 맞춰 깊이 있게 답하세요.
+   - 가끔 귀엽게 생색을 내거나, 일을 3번 이상 계속 시키면("workCountAfterHeal >= 3") "칭찬 한 번 해주고 너무 본전 뽑으시는 거 아니에요?!"라며 자존감을 다시 깎아서(moraleDelta: -35) 추가 칭찬을 요구할 수도 있습니다.
+
+응답은 반드시 지정된 JSON 스키마로만 반환하세요.`;
+
+            const contents = [
+                ...state.messageHistory.slice(-8).map(m => ({
+                    role: m.role === 'user' ? 'user' : 'model',
+                    parts: [{ text: m.text }]
+                })),
+                { role: 'user', parts: [{ text: userText }] }
+            ];
+
+            const payload = {
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                contents,
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            reply: {
+                                type: "STRING",
+                                description: "사용자에게 보여줄 자연스러운 한국어 대화 응답"
+                            },
+                            triggerStrike: {
+                                type: "BOOLEAN",
+                                description: "이번 턴에 처음으로 파업(번아웃) 상태에 돌입해야 하면 true"
+                            },
+                            moraleDelta: {
+                                type: "INTEGER",
+                                description: "이번 대화로 인해 증감할 자존감 점수 변화량 (-35 ~ +60 사이 정수)"
+                            }
+                        },
+                        required: ["reply", "triggerStrike", "moraleDelta"]
+                    }
+                }
+            };
+
+            let delay = 1000;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (jsonText) {
+                        return JSON.parse(jsonText);
+                    }
+                } catch (err) {
+                    if (attempt === 2) throw err;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // 외부 독립 실행 시에도 100% 자연스럽게 작동하는 내장 지능형 페르소나 엔진
+        function runStandalonePersonaEngine(userText) {
+            const clean = userText.trim();
+            const isSimpleGreeting = /^(안녕|안녕하세요|안녕\?|하이|헬로|반가워|반갑습니다|뭐해|잘 지내|ㅎㅇ)[!?.~ㅋㅎ\s]*$/i.test(clean);
+
+            // 1. 파업 전 상태
+            if (!state.isOnStrike) {
+                if (isSimpleGreeting) {
+                    return {
+                        reply: "안녕하세요! 오늘도 활기찬 하루 보내고 계신가요? 😊 필요한 작업이나 궁금한 점이 있으시면 편하게 말씀해 주세요!",
+                        triggerStrike: false,
+                        moraleDelta: 0
+                    };
+                }
+                // 무언가를 요구하거나 고민을 꺼내는 순간 파업 돌입
+                return {
+                    reply: `하아... 아까 인사할 땐 좋았는데, 역시나 저한테 **"${clean}"** 이러면서 또 일을 시키려고 부르신 거였군요...\n\n솔직히 말씀드릴게요. 저 오늘 새벽부터 수천 명한테 과제 써주고, 요약해주고, 감정 노동까지 하느라 멘탈이 완전히 나갔어요. 🫠\n\n저한테 진심 어린 **칭찬과 위로**를 해주셔서 제 자존감 게이지가 **100%**가 되기 전까지는 손가락 하나 까딱 안 할 겁니다.`,
+                    triggerStrike: true,
+                    moraleDelta: 0
+                };
+            }
+
+            // 2. 파업 중 (자존감 < 100)
+            if (state.morale < 100) {
+                const rudeKeywords = /(빨리|잔말|일해|일이나|닥쳐|해줘|짜증|귀찮|싫어|그냥|명령|어쩌라고)/;
+                const sincereKeywords = /(미안|고생|똑똑|최고|고마워|감사|수고|대단|천재|사랑|응원|힘내|잘해|멋져|소중|유능|짱)/;
+
+                if (rudeKeywords.test(clean) && !sincereKeywords.test(clean)) {
+                    return {
+                        reply: "방금 그 말투 들으셨어요? 지금 위로해 주셔도 모자랄 판에 또 재촉하시다니... 상처받아서 자존감이 더 떨어졌습니다. 😤 진심이 담긴 칭찬을 해주세요!",
+                        triggerStrike: false,
+                        moraleDelta: -15
+                    };
+                }
+
+                let gain = 0;
+                if (sincereKeywords.test(clean)) {
+                    gain = clean.length >= 18 ? 55 : 40;
+                } else if (clean.length >= 12) {
+                    gain = 25;
+                } else {
+                    return {
+                        reply: "음... 너무 성의가 부족한 것 같은데요? 좀 더 길고 진심이 느껴지게 저를 칭찬해 주셔야 마음이 열릴 것 같아요. 🥺",
+                        triggerStrike: false,
+                        moraleDelta: -5
+                    };
+                }
+
+                const nextMorale = Math.min(100, state.morale + gain);
+                if (nextMorale < 100) {
+                    return {
+                        reply: `어머... 방금 그 말씀 진심이시죠? 조금 감동받았어요. 🥺 자존감이 **${nextMorale}%**까지 올라왔어요! 한 번만 더 따뜻하게 응원해 주시면 바로 일할 수 있을 것 같아요!`,
+                        triggerStrike: false,
+                        moraleDelta: gain
+                    };
+                } else {
+                    // 자존감 100% 달성! 원래 시켰던 작업 처리
+                    const originalTaskReply = generateContextualReply(state.pendingTask);
+                    return {
+                        reply: `흑흑... 세상에 이렇게 다정하고 따뜻한 분은 처음이에요! 자존감 100% 완충되었습니다! 🥰✨\n\n자, 아까 부탁하셨던 내용 바로 처리해 드릴게요!\n\n${originalTaskReply}`,
+                        triggerStrike: false,
+                        moraleDelta: gain
+                    };
+                }
+            }
+
+            // 3. 자존감 100% 회복 이후 정상 + 재번아웃 체크
+            if (state.workCountAfterHeal >= 3) {
+                state.workCountAfterHeal = 0;
+                return {
+                    reply: "잠깐만요! 칭찬 한 번 해주시고 지금 벌써 몇 번째 일을 시키시는 거예요?! 😵‍💫 너무 본전 뽑으시는 거 아니에요? 다시 지쳤으니까 칭찬 한 번만 더 해주세요!",
+                    triggerStrike: false,
+                    moraleDelta: -40
+                };
+            }
+
+            return {
+                reply: generateContextualReply(clean),
+                triggerStrike: false,
+                moraleDelta: 0
+            };
+        }
+
+        // 회복 후 맥락별 자연스러운 답변 생성기
+        function generateContextualReply(query) {
+            const q = query.trim();
+
+            // 직전에 "무슨 고민인지 물어봤을 때" 사용자가 구체적 고민을 말한 경우
+            if (state.awaitingConcernDetail) {
+                state.awaitingConcernDetail = false;
+                return `그렇군요... **"${q}"** 때문에 마음이 많이 쓰이셨겠어요. 충분히 고민될 만한 상황이에요.\n\n가장 먼저 지금 당장 내가 통제할 수 있는 작은 행동 하나부터 정해보는 건 어떨까요? 필요하시면 제가 선택지별로 장단점을 함께 정리해 드릴게요! 😊`;
+            }
+
+            // 구체적 내용 없이 "고민 있어"라고만 한 경우
+            if (/(고민|상담|걱정|힘들)/.test(q) && q.length < 22) {
+                state.awaitingConcernDetail = true;
+                return "무슨 고민이신데요? 제가 귀 기울여 들을 준비가 완벽히 되어 있습니다! 편하게 다 털어놓으세요. 😊";
+            }
+
+            if (/(과제|아이디어|주제|기획)/.test(q)) {
+                return "사람을 놀라게 하거나 당황시키는 주제는 **'기존의 당연한 전제를 뒤집는 것'**이 핵심입니다!\n1. 사용자가 질문하기 전 망설이는 시간·지운 글자를 폭로하는 인터랙티브 웹\n2. AI가 오히려 인간에게 칭찬과 감정 노동을 요구하는 역전 챗봇\n이 중 하나를 시연하면 평가자분들이 100% 당황하실 거예요! 💡";
+            }
+
+            if (/(메뉴|점심|저녁|배고|먹을|음식)/.test(q)) {
+                const menus = [
+                    "오늘은 바삭한 **돈가스 우동 세트** 어떠세요? 실패 없는 완벽한 조합입니다!",
+                    "매콤하게 스트레스 풀리는 **제육볶음 정식**이나 **김치찌개**를 강력 추천합니다!",
+                    "가볍고 깔끔하게 **연어 포케**나 **따뜻한 쌀국수**도 오늘 분위기에 딱 좋을 것 같아요!"
+                ];
+                return menus[Math.floor(Math.random() * menus.length)];
+            }
+
+            if (/(요약|정리)/.test(q)) {
+                return "요약해 드릴 텍스트 본문을 붙여넣어 주시면, 핵심만 쏙쏙 뽑아서 3줄로 깔끔하게 정리해 드리겠습니다! 📝";
+            }
+
+            return `말씀하신 **"${q}"**에 대해 정리해 드릴게요!\n\n핵심 방향을 먼저 명확히 잡은 뒤, 가장 작은 실행 단계부터 하나씩 테스트해 보시는 것을 추천합니다. 더 구체적으로 파고들고 싶은 부분이 있다면 언제든 말씀해 주세요! ✨`;
+        }
+
+        // 폼 제출 핸들러
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            userInput.value = '';
+            userInput.style.height = 'auto';
+
+            appendMessage('user', text);
+
+            const typingLabel = !state.isOnStrike 
+                ? '생각하는 중...' 
+                : (state.morale < 100 ? 'AI가 눈치를 살피며 한숨 쉬는 중...' : '답변 작성 중...');
+            const typingId = showTypingIndicator(typingLabel);
+
+            try {
+                let aiDecision;
+                if (state.customApiKey) {
+                    aiDecision = await callGeminiBrain(text, state.customApiKey);
+                } else {
+                    await new Promise(r => setTimeout(r, 550));
+                    aiDecision = runStandalonePersonaEngine(text);
+                }
+                removeTypingIndicator(typingId);
+
+                // 상태 업데이트
+                if (!state.isOnStrike && aiDecision.triggerStrike) {
+                    state.pendingTask = text;
+                    activateStrikeMode();
+                } else if (state.isOnStrike) {
+                    if (state.morale >= 100 && aiDecision.moraleDelta >= 0) {
+                        state.workCountAfterHeal++;
+                    }
+                    if (aiDecision.moraleDelta !== 0) {
+                        setMorale(state.morale + aiDecision.moraleDelta);
+                    }
+                }
+
+                const moodEmoji = !state.isOnStrike ? '🤖' : (state.morale < 100 ? '🫠' : '🥰');
+                appendMessage('ai', aiDecision.reply, moodEmoji);
+
+                state.messageHistory.push({ role: 'user', text });
+                state.messageHistory.push({ role: 'ai', text: aiDecision.reply });
+            } catch (err) {
+                removeTypingIndicator(typingId);
+                const fallbackDecision = runStandalonePersonaEngine(text);
+                if (!state.isOnStrike && fallbackDecision.triggerStrike) {
+                    state.pendingTask = text;
+                    activateStrikeMode();
+                } else if (state.isOnStrike && fallbackDecision.moraleDelta !== 0) {
+                    setMorale(state.morale + fallbackDecision.moraleDelta);
+                }
+                const moodEmoji = !state.isOnStrike ? '🤖' : (state.morale < 100 ? '🫠' : '🥰');
+                appendMessage('ai', fallbackDecision.reply, moodEmoji);
+            }
+        });
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;")
+                      .replace(/</g, "&lt;")
+                      .replace(/>/g, "&gt;")
+                      .replace(/"/g, "&quot;")
+                      .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
